@@ -1,0 +1,14 @@
+# 匹克球正手抽球 AI 分析工具 — 後端依賴
+fastapi>=0.110
+uvicorn[standard]>=0.27
+python-multipart>=0.0.9
+ultralytics>=8.3.0
+opencv-python>=4.9
+numpy>=1.24
+scipy>=1.11
+imageio-ffmpeg>=0.4.9
+pillow>=10.0
+lap>=0.5.12
+# 測試
+pytest>=8.0
+httpx>=0.27

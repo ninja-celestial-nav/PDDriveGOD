@@ -1,0 +1,9 @@
+**/node_modules
+frontend/dist
+frontend/test-results
+backend/.venv
+backend/data
+backend/models/*.pt
+backend/models/fonts
+**/__pycache__
+.git

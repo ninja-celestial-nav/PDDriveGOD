@@ -1,0 +1,12 @@
+services:
+  pbdrive:
+    build: .
+    image: pbdrive-ai
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./backend/data:/app/backend/data      # 上傳影片、歷史紀錄
+      - ./backend/models:/app/backend/models  # YOLO 模型（首次自動下載）
+    environment:
+      - PBD_RETENTION_DAYS=7
+    restart: unless-stopped

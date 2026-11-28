@@ -1,0 +1,11 @@
+# CI 用輕量依賴：測試以 PBD_FAKE_POSE=1 取代 YOLO，不需安裝 PyTorch / Ultralytics
+fastapi>=0.110
+uvicorn[standard]>=0.27
+python-multipart>=0.0.9
+opencv-python-headless>=4.9
+numpy>=1.24
+scipy>=1.11
+imageio-ffmpeg>=0.4.9
+pillow>=10.0
+pytest>=8.0
+httpx>=0.27

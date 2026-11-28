@@ -1,0 +1,16 @@
+backend/.venv/
+backend/data/
+backend/models/*.pt
+backend/models/*.part
+__pycache__/
+*.pyc
+.pytest_cache/
+frontend/node_modules/
+frontend/dist/
+annotated_output.mp4
+.DS_Store
+backend/models/fonts/
+backend/thresholds.calibrated.json
+calibration_report.md
+frontend/test-results/
+frontend/playwright-report/
