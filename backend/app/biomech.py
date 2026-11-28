@@ -128,7 +128,7 @@ def _metric(key: str, name: str, score: Optional[float], measured: str, ideal: s
         "ideal": ideal,
         "feedback": feedback,
         "confidence": conf,
-        "values": {k: (v if isinstance(v, str) else None if _nan(v) else round(float(v), 2))
+        "values": {k: (v if isinstance(v, (str, list)) or v is None else None if _nan(v) else round(float(v), 2))
                    for k, v in values.items()},
     }
 
@@ -289,23 +289,50 @@ def metric_kinetic_chain(kps, valid, t, lo, hi, fps, L) -> dict:
 # --------------------------------------------------------------------------- #
 # 指標 3：擊球點位置
 # --------------------------------------------------------------------------- #
+def estimate_paddle(k: np.ndarray, s: dict, L: float, valid_t: Optional[np.ndarray], th: dict):
+    """推估擊球瞬間的拍面中心（影像座標）。
+
+    假設：正手抽球擊球時手腕接近中立，球拍大致沿前臂方向延伸；匹克球拍面中心距握點約 25–30 cm，
+    與成人前臂長相近，所以拍面中心 ≈ 手腕 + (手腕 − 手肘) × paddle_reach_forearm（預設 1.0）。
+    用前臂投影長度（而非固定長度）可自動隨前臂朝向鏡頭的透視縮短。
+    回傳 (point 或 None, 退回原因)。
+    """
+    el, wr = k[s["el"]], k[s["wr"]]
+    if np.isnan(el).any() or np.isnan(wr).any():
+        return None, "手肘或手腕未偵測到"
+    if valid_t is not None and not (valid_t[s["el"]] and valid_t[s["wr"]]):
+        return None, "擊球瞬間手肘或手腕為推算值"
+    fa = wr - el
+    if np.linalg.norm(fa) < th.get("min_forearm", 0.25) * L:
+        return None, "前臂朝向鏡頭、方向不可靠"
+    return wr + fa * th.get("paddle_reach_forearm", 1.0), ""
+
+
 def metric_contact_point(kps, valid, t, s, fdir, L, view_factor) -> dict:
     th = thresholds.load()["contact_point"]
     key, name = "contact_point", "擊球點位置"
-    lo_i, hi_i = th["ahead_ideal"][0] * view_factor, th["ahead_ideal"][1] * view_factor
-    tol = th["behind_front_foot_tolerance"] * view_factor
-    ideal = f"手腕在軀幹中心前方 {lo_i:.2f}–{hi_i:.2f} 個軀幹長，且不落後前腳"
     k = kps[t]
     torso_c = (k[L_SHOULDER] + k[R_SHOULDER] + k[L_HIP] + k[R_HIP]) / 4
     wrist = k[s["wr"]]
     if np.isnan(torso_c).any() or np.isnan(wrist).any():
-        return _unavailable(key, name, ideal, "手腕或軀幹")
-    offset = float(fdir * (wrist[0] - torso_c[0]) / L)
+        lo_i, hi_i = th["ahead_ideal"][0] * view_factor, th["ahead_ideal"][1] * view_factor
+        return _unavailable(key, name, f"拍面在軀幹中心前方 {lo_i:.2f}–{hi_i:.2f} 個軀幹長", "手腕或軀幹")
+    paddle, why = estimate_paddle(k, s, L, None if valid is None else valid[t], th)
+    basis = "paddle" if paddle is not None else "wrist"
+    point = paddle if paddle is not None else wrist
+    rng = th["ahead_ideal"] if basis == "paddle" else th.get("wrist_ahead_ideal", [0.3, 1.1])
+    lo_i, hi_i = rng[0] * view_factor, rng[1] * view_factor
+    tol = th["behind_front_foot_tolerance"] * view_factor
+    label = "推估拍面" if basis == "paddle" else "手腕"
+    ideal = f"{label}在軀幹中心前方 {lo_i:.2f}–{hi_i:.2f} 個軀幹長，且不落後前腳"
+
+    wrist_offset = float(fdir * (wrist[0] - torso_c[0]) / L)
+    offset = float(fdir * (point[0] - torso_c[0]) / L)
     ankles = [a for a in (k[L_ANKLE], k[R_ANKLE]) if not np.isnan(a).any()]
     foot_rel = float("nan")
     if ankles:
         front = max(ankles, key=lambda a: fdir * a[0])
-        foot_rel = float(fdir * (wrist[0] - front[0]) / L)
+        foot_rel = float(fdir * (point[0] - front[0]) / L)
 
     if offset < 0:
         score = max(0.0, 55 + offset * 100)
@@ -320,9 +347,7 @@ def metric_contact_point(kps, valid, t, s, fdir, L, view_factor) -> dict:
         score -= 15
 
     fb: list[str] = []
-    if score >= 90 and offset >= 0:
-        fb.append("擊球點位於身體前方的理想區域，時機掌握得很好！")
-    elif offset < 0:
+    if offset < 0:
         fb.append("擊球點落在身體後方，擊球太晚了！提早完成引拍，在球彈起後就準備好，讓球拍在前腳斜前方與球相遇。")
     elif offset < lo_i:
         fb.append("擊球點偏靠近身體，略晚。試著把擊球點往前移半步，在身體前方完成擊球，更容易控制方向。")
@@ -331,10 +356,19 @@ def metric_contact_point(kps, valid, t, s, fdir, L, view_factor) -> dict:
     else:
         fb.append("擊球點離身體太遠，手臂過度伸展會失去力量與穩定，用小碎步調整距離。")
     if behind_foot:
-        fb.append("手腕在擊球時明顯落後前腳，可練習「前腳踩出、同時擊球」的節奏。")
-    conf = confidence_of(valid, slice(t, t + 1), [s["wr"], L_SHOULDER, R_SHOULDER, L_HIP, R_HIP, L_ANKLE, R_ANKLE])
-    return _metric(key, name, score, f"前方 {offset:.2f} 個軀幹長", ideal, fb,
-                   {"wrist_ahead_of_torso": offset, "wrist_vs_front_foot": foot_rel}, conf)
+        fb.append("擊球時球拍明顯落後前腳，可練習「前腳踩出、同時擊球」的節奏。")
+    if basis == "wrist":
+        fb.append(f"（{why}，這一拍改用手腕位置評估。）")
+    joints = [s["wr"], s["el"], L_SHOULDER, R_SHOULDER, L_HIP, R_HIP, L_ANKLE, R_ANKLE]
+    conf = confidence_of(valid, slice(t, t + 1), joints)
+    measured = f"{label}前方 {offset:.2f} 個軀幹長"
+    if basis == "paddle":
+        measured += f"（手腕 {wrist_offset:.2f}）"
+    return _metric(key, name, score, measured, ideal, fb,
+                   {"ahead_of_torso": offset, "basis": basis, "wrist_ahead_of_torso": wrist_offset,
+                    "vs_front_foot": foot_rel,
+                    "paddle_point": None if paddle is None else [round(float(paddle[0]), 1), round(float(paddle[1]), 1)]},
+                   conf)
 
 
 # --------------------------------------------------------------------------- #

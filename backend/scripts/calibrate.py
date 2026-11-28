@@ -41,7 +41,8 @@ RAW = {
     "knee_extension": ("lower_body", "knee_extension", ("lower_body", "extension_ideal")),
     "lag_ms": ("kinetic_chain", "lag_ms", ("kinetic_chain", "lag_ideal_ms")),
     "separation_deg": ("kinetic_chain", "separation_deg", ("kinetic_chain", "separation_ideal_deg")),
-    "wrist_ahead_of_torso": ("contact_point", "wrist_ahead_of_torso", ("contact_point", "ahead_ideal")),
+    "contact_ahead_of_torso": ("contact_point", "ahead_of_torso", ("contact_point", "ahead_ideal")),  # 推估拍面
+    "wrist_ahead_of_torso": ("contact_point", "wrist_ahead_of_torso", ("contact_point", "wrist_ahead_ideal")),
     "swing_elevation_deg": ("low_to_high", "swing_elevation_deg", ("low_to_high", "angle_ideal")),
     "elbow_angle": ("elbow_follow", "elbow_angle", ("elbow_follow", "elbow_ideal")),
 }
@@ -126,7 +127,7 @@ def main() -> None:
         sug = cur
         if len(g) >= 8:
             lo, hi = np.percentile(g, [a.low, a.high])
-            nd = 2 if k == "wrist_ahead_of_torso" else 0
+            nd = 2 if k.endswith("ahead_of_torso") else 0
             sug = [round(float(lo), nd), round(float(hi), nd)]
             th[path[0]][path[1]] = sug
         lines.append(f"| {k} | {np.median(g) if g else float('nan'):.2f} | {np.median(b) if b else float('nan'):.2f} | "
