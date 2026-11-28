@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
-import { RefreshCcw, Upload, Crosshair, Hand, Camera, Info, FileDown, GitCompareArrows, Layers, AlertTriangle } from 'lucide-react'
+import { RefreshCcw, Upload, Crosshair, Hand, Camera, Info, FileDown, GitCompareArrows, Layers, AlertTriangle, Loader2 } from 'lucide-react'
+import { toBlob } from 'html-to-image'
 import VideoPlayer from './VideoPlayer.jsx'
 import ScoreGauge from './ScoreGauge.jsx'
 import RadarPanel from './RadarPanel.jsx'
@@ -15,6 +16,36 @@ export default function ResultView({ result, onAdjust, onNew, onCompare }) {
   const [frame, setFrame] = useState(null)
   const playerRef = useRef(null)
   const onFrame = useCallback((f) => setFrame((p) => (p === f ? p : f)), [])
+  const [exporting, setExporting] = useState(false)
+
+  // 把白底報告版面（PrintReport，平時放在畫面外）截成 PNG 下載
+  async function exportPng() {
+    const node = document.getElementById('pbd-report')
+    if (!node) return
+    setExporting(true)
+    try {
+      const blob = await toBlob(node, {
+        pixelRatio: 2, backgroundColor: '#ffffff', cacheBust: true,
+        style: { position: 'static', left: '0', top: '0' },
+      })
+      // 檔名只用英數字：部分瀏覽器會把含中文的下載檔名改成 "download"
+      const base = (r.filename || '').replace(/\.[^.]+$/, '').replace(/[^A-Za-z0-9_-]+/g, '').slice(0, 40)
+      const d = new Date()
+      const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}-${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}`
+      const href = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = href
+      a.download = `PBDrive-report-${stamp}${base ? `-${base}` : ''}.png`
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      setTimeout(() => URL.revokeObjectURL(href), 10_000)
+    } catch (e) {
+      alert(`匯出失敗：${e.message || e}`)
+    } finally {
+      setExporting(false)
+    }
+  }
 
   const shot = view === 'all' ? null : shots[view]
   const shown = shot || r
@@ -86,7 +117,9 @@ export default function ResultView({ result, onAdjust, onNew, onCompare }) {
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
-            <button className="btn-ghost" onClick={() => window.print()}><FileDown size={16} />匯出 PDF 報告</button>
+            <button className="btn-ghost" onClick={exportPng} disabled={exporting}>
+              {exporting ? <Loader2 size={16} className="animate-spin" /> : <FileDown size={16} />}匯出 PNG 報告
+            </button>
             {onCompare && <button className="btn-ghost" onClick={onCompare}><GitCompareArrows size={16} />與示範對照</button>}
             {onAdjust && <button className="btn-ghost" onClick={onAdjust}><RefreshCcw size={16} />調整擊球幀</button>}
             <button className="btn-primary" onClick={onNew}><Upload size={16} />分析新影片</button>

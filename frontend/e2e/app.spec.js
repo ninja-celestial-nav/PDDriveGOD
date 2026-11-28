@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -41,6 +42,16 @@ test('上傳 → 逐幀微調 → 自動偵測多拍 → 分析報告', async ({
     v.addEventListener('error', () => res(false), { once: true })
   }))
   expect(ok).toBe(true)
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: /匯出 PNG 報告/ }).click(),
+  ])
+  expect(download.suggestedFilename()).toMatch(/^PBDrive-report-\d{8}-\d{4}.*\.png$/)
+  const png = await download.path()
+  const head = fs.readFileSync(png).subarray(0, 8)
+  expect(head.toString('hex')).toBe('89504e470d0a1a0a')
+  if (process.env.PNG_OUT) await download.saveAs(process.env.PNG_OUT)
+
   await page.getByRole('button', { name: /第 1 拍/ }).click()
   await expect(page.getByText(/第 1 拍評分/)).toBeVisible()
 })

@@ -1,13 +1,15 @@
+import { forwardRef } from 'react'
 import { PolarAngleAxis, PolarGrid, PolarRadiusAxis, Radar, RadarChart } from 'recharts'
 import { SHORT_NAMES } from './score.js'
 
-/** 只在列印（匯出 PDF）時顯示的報告版面：白底、A4 友善。 */
-export default function PrintReport({ result: r }) {
+/** 報告版面（白底）：平時放在畫面外，供「匯出 PNG」截圖；列印時也會顯示。 */
+const PrintReport = forwardRef(function PrintReport({ result: r }, ref) {
   const shots = r.shots?.length ? r.shots : [r]
   const data = r.metrics.map((m) => ({ name: SHORT_NAMES[m.key] || m.name, score: m.score ?? 0 }))
   const date = new Date().toLocaleString('zh-TW', { hour12: false })
   return (
-    <div className="hidden bg-white p-2 text-[12px] leading-relaxed text-slate-900 print:block">
+    <div ref={ref} id="pbd-report" aria-hidden="true"
+         className="fixed left-[-10000px] top-0 w-[820px] bg-white p-8 text-[12px] leading-relaxed text-slate-900 print:static print:w-auto print:p-2">
       <div className="mb-4 flex items-end justify-between border-b-2 border-slate-900 pb-2">
         <div>
           <h1 className="text-2xl font-bold">匹克球正手抽球 動作分析報告</h1>
@@ -81,4 +83,6 @@ export default function PrintReport({ result: r }) {
       <p className="mt-6 text-[10px] text-slate-500">本報告由 YOLO11 Pose 骨架追蹤自動產生，2D 影像量測會受拍攝角度影響，評分僅供練習參考。</p>
     </div>
   )
-}
+})
+
+export default PrintReport
