@@ -14,3 +14,4 @@ backend/thresholds.calibrated.json
 calibration_report.md
 frontend/test-results/
 frontend/playwright-report/
+backend/models/bin/

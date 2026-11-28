@@ -19,6 +19,8 @@
 | macOS / Linux | `./start.sh` |
 | Windows | 雙擊 `start.bat` |
 
+要給別人用公開網址：`./start.sh public` / `start.bat public`（見下方「公開網址」）。
+
 會自動建立 `backend/.venv`、安裝依賴、同時啟動後端（:8000）與前端（:5173），並開啟 **http://127.0.0.1:5173**。
 單一埠模式（build 前端後由 FastAPI 提供）：`./start.sh prod` / `start.bat prod` → http://127.0.0.1:8000。
 
@@ -29,7 +31,24 @@ docker compose up --build          # http://127.0.0.1:8000
 ```
 映像為 CPU 版 PyTorch，並內建 Noto CJK 字型（標註影片中文字）。上傳資料與模型分別掛載在 `backend/data/`、`backend/models/`。
 
-### 部署到 Hugging Face Spaces（公開網址＋密碼）
+### 公開網址（用你的電腦＋Cloudflare Tunnel，免費）
+
+讓別人透過網址使用跑在你電腦上的網站，不需要 Cloudflare 帳號：
+
+| 系統 | 指令 |
+| --- | --- |
+| macOS / Linux | `./start.sh public` |
+| Windows | 在資料夾空白處開終端機，輸入 `start.bat public` |
+
+1. 第一次會要你設定**存取密碼**（存在 `backend/data/.access_password`，之後自動沿用；刪除該檔即可更換）。
+2. 自動下載 `cloudflared`（已安裝則直接使用）、建置前端、啟動後端，並印出 `https://xxxx.trycloudflare.com`。
+3. 把網址和密碼給要用的人。分析在你的電腦上執行，速度和本機一樣。
+
+注意：電腦要保持開機、視窗不要關；**每次啟動網址都會不同**（想要固定網址，可用 Cloudflare 帳號與自己的網域建立 named tunnel）；單一上傳檔案上限約 100 MB。
+
+### 部署到 Hugging Face Spaces（需要 HF PRO）
+
+> Hugging Face 目前只開放 PRO 訂閱者在免費 CPU 上執行 Docker Space，免費帳號建立時會回 402。因此自動部署改成**手動觸發**。
 
 網站需要 PyTorch 與長時間背景任務，無法放在 Vercel 這類 serverless 平台；Hugging Face 的 Docker Space 可以直接跑這個容器，前後端同一個網址。
 
@@ -38,7 +57,7 @@ docker compose up --build          # http://127.0.0.1:8000
    - Secret `HF_TOKEN`：上一步的 token
    - Secret `PBD_ACCESS_PASSWORD`：網站存取密碼（不設就是公開，任何人都能用）
    - Variable `HF_SPACE`（選填）：例如 `你的帳號/pbdrive-ai`；預設 `<token 擁有者>/pbdrive-ai`
-3. 推到 `main`（或在 Actions 頁手動執行 **Deploy to Hugging Face Spaces**），會自動建立／更新 Space。首次建置約 10–15 分鐘。
+3. 在 GitHub Actions 頁手動執行 **Deploy to Hugging Face Spaces**，會自動建立／更新 Space。首次建置約 10–15 分鐘。
 4. 網址：`https://<帳號>-pbdrive-ai.hf.space`，輸入密碼後即可使用。
 
 注意：免費方案是 2 vCPU，10 秒影片精準模式約需 2–4 分鐘（可改用快速模式）；容器重啟後上傳的影片與歷史紀錄會清空；48 小時無人使用會休眠，下次開啟需等約 1 分鐘喚醒。
@@ -150,7 +169,7 @@ python backend/scripts/smoke_test.py 影片.mp4   # 用真實影片跑完整流�
 PBDriveGOD/
 ├── start.sh / start.bat / Dockerfile / docker-compose.yml
 ├── .github/workflows/ci.yml          pytest + build + Playwright E2E
-├── .github/workflows/deploy-hf.yml   推到 main 時同步到 Hugging Face Space（deploy/hf_space.py）
+├── .github/workflows/deploy-hf.yml   手動同步到 Hugging Face Space（deploy/hf_space.py）
 ├── backend/
 │   ├── app/
 │   │   ├── main.py                   API 路由

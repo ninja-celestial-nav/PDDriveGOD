@@ -1,12 +1,10 @@
-# 推到 main（或手動執行）時，把程式同步到 Hugging Face Docker Space。
+# 手動執行時，把程式同步到 Hugging Face Docker Space（Docker Space 需要 HF PRO 訂閱）。
 # 需要的設定（GitHub repo → Settings → Secrets and variables → Actions）：
 #   Secrets：HF_TOKEN（Hugging Face「Write」權限的 token）、PBD_ACCESS_PASSWORD（網站存取密碼）
 #   Variables（選填）：HF_SPACE，例如 你的帳號/pbdrive-ai；未設定時用 <token 擁有者>/pbdrive-ai
 name: Deploy to Hugging Face Spaces
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 concurrency:
