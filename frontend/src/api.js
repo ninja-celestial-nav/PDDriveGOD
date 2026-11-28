@@ -3,12 +3,42 @@
 export const API_BASE =
   import.meta.env.VITE_API_BASE ?? (import.meta.env.DEV ? 'http://127.0.0.1:8000' : '')
 
-export const url = (p) => (p?.startsWith('http') ? p : `${API_BASE}${p}`)
+// 存取密碼（部署到公開網址時）：登入後的 token 以 ?t= 附在每個請求上，
+// 讓 <video>、EventSource 也能通過驗證（它們無法自訂標頭）。
+const TOKEN_KEY = 'pbd_token'
+let token = ''
+try { token = localStorage.getItem(TOKEN_KEY) || '' } catch { /* 無痕模式等 */ }
+
+export function setToken(t) {
+  token = t || ''
+  try { t ? localStorage.setItem(TOKEN_KEY, t) : localStorage.removeItem(TOKEN_KEY) } catch { /* ignore */ }
+}
+
+export const url = (p) => {
+  if (!p || p.startsWith('http')) return p
+  const full = `${API_BASE}${p}`
+  return token ? `${full}${full.includes('?') ? '&' : '?'}t=${encodeURIComponent(token)}` : full
+}
+
+export const AUTH_EVENT = 'pbd-auth-required'
+const needAuth = () => window.dispatchEvent(new Event(AUTH_EVENT))
 
 async function asJson(res) {
   const data = await res.json().catch(() => ({}))
+  if (res.status === 401) needAuth()
   if (!res.ok) throw new Error(data.detail || `伺服器錯誤（${res.status}）`)
   return data
+}
+
+export const authStatus = () => fetch(url('/api/auth/status')).then((r) => r.json())
+export async function login(password) {
+  const r = await fetch(url('/api/auth/login'), {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password }),
+  })
+  const data = await r.json().catch(() => ({}))
+  if (!r.ok) throw new Error(data.detail || '登入失敗')
+  setToken(data.token)
+  return true
 }
 
 const post = (p, body) =>
@@ -22,6 +52,7 @@ export function uploadVideo(file, onProgress) {
     xhr.onload = () => {
       let data = {}
       try { data = JSON.parse(xhr.responseText) } catch { /* ignore */ }
+      if (xhr.status === 401) needAuth()
       if (xhr.status >= 200 && xhr.status < 300) resolve(data)
       else reject(new Error(data.detail || `上傳失敗（${xhr.status}）`))
     }

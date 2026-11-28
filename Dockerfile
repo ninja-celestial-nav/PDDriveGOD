@@ -22,6 +22,14 @@ RUN (pip install torch torchvision --index-url ${TORCH_INDEX} || pip install tor
     && pip install -r requirements.txt
 COPY backend/ ./
 COPY --from=web /web/dist /app/frontend/dist
+# 預先下載三個模型，啟動後第一次分析不用等下載（PRELOAD_MODELS=0 可略過）
+ARG PRELOAD_MODELS=1
+RUN if [ "$PRELOAD_MODELS" = "1" ]; then python -c "from app.models import MODELS as m; from app import config; \
+    [m._download(n, None) for n in (*config.POSE_MODELS.values(), config.DET_MODEL) if not m.path(n).exists()]"; fi
+# 以 uid 1000 執行（Hugging Face Spaces 的要求），並讓資料與模型目錄可寫入
+RUN useradd -m -u 1000 app && mkdir -p data models && chown -R app:app /app/backend
+USER app
+ENV HOME=/home/app YOLO_CONFIG_DIR=/home/app/.config/Ultralytics
 VOLUME ["/app/backend/data", "/app/backend/models"]
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health')"

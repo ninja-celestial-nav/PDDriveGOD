@@ -118,3 +118,20 @@ def test_storage_cleanup():
     assert before["uploads_mb"] >= 0
     r = client.post("/api/storage/cleanup", json={"max_age_days": 0}).json()
     assert r["removed"] >= 1
+
+
+def test_password_protection(monkeypatch):
+    from app import config
+
+    monkeypatch.setattr(config, "ACCESS_PASSWORD", "s3cret")
+    assert client.get("/api/health").status_code == 200  # 健康檢查不需登入
+    assert client.get("/api/auth/status").json() == {"required": True, "ok": False}
+    assert client.get("/api/history").status_code == 401
+    assert client.post("/api/auth/login", json={"password": "wrong"}).status_code == 401
+    token = client.post("/api/auth/login", json={"password": "s3cret"}).json()["token"]
+    client.cookies.clear()
+    assert client.get("/api/history", headers={"X-PBD-Token": token}).status_code == 200
+    assert client.get(f"/api/history?t={token}").status_code == 200
+    assert client.get("/api/auth/status", headers={"X-PBD-Token": token}).json()["ok"] is True
+    monkeypatch.setattr(config, "ACCESS_PASSWORD", "")
+    assert client.get("/api/history").status_code == 200
