@@ -2,6 +2,7 @@
 # PB Drive AI 一鍵啟動（macOS / Linux）
 #   ./start.sh         開發模式：後端 :8000 + 前端 :5173（熱更新）
 #   ./start.sh prod    單一埠模式：先 build 前端，再由後端在 :8000 提供整個網站
+#   ./start.sh public  公開模式：同 prod，再用 Cloudflare Tunnel 產生一個公開網址（需設定存取密碼）
 set -euo pipefail
 cd "$(dirname "$0")"
 ROOT="$(pwd)"
@@ -50,7 +51,62 @@ PIDS=()
 cleanup() { echo; echo "🛑 關閉服務…"; for p in "${PIDS[@]:-}"; do kill "$p" 2>/dev/null || true; done; }
 trap cleanup EXIT INT TERM
 
-if [ "$MODE" = "prod" ]; then
+if [ "$MODE" = "public" ]; then
+  # ---- 存取密碼（公開網址一定要設）----
+  if [ -z "${PBD_ACCESS_PASSWORD:-}" ]; then
+    PWFILE="$ROOT/backend/data/.access_password"
+    if [ -f "$PWFILE" ]; then
+      PBD_ACCESS_PASSWORD="$(cat "$PWFILE")"
+      echo "🔑 使用上次設定的存取密碼（要更換請刪除 backend/data/.access_password）"
+    else
+      while [ -z "${PBD_ACCESS_PASSWORD:-}" ]; do
+        read -r -s -p "🔑 設定網站存取密碼（別人用這組密碼登入）：" PBD_ACCESS_PASSWORD; echo
+      done
+      mkdir -p "$ROOT/backend/data" && (umask 077 && printf '%s' "$PBD_ACCESS_PASSWORD" > "$PWFILE")
+    fi
+  fi
+  export PBD_ACCESS_PASSWORD
+
+  # ---- cloudflared（免帳號的 Quick Tunnel）----
+  CF="$(command -v cloudflared || true)"
+  if [ -z "$CF" ]; then
+    CF="$ROOT/backend/models/bin/cloudflared"
+    if [ ! -x "$CF" ]; then
+      echo "⬇️  下載 cloudflared…"
+      mkdir -p "$(dirname "$CF")"
+      BASE="https://github.com/cloudflare/cloudflared/releases/latest/download"
+      ARCH="$(uname -m)"; case "$ARCH" in x86_64|amd64) ARCH=amd64;; arm64|aarch64) ARCH=arm64;; esac
+      if [ "$(uname -s)" = "Darwin" ]; then
+        curl -fsSL "$BASE/cloudflared-darwin-$ARCH.tgz" | tar -xz -C "$(dirname "$CF")"
+      else
+        curl -fsSL -o "$CF" "$BASE/cloudflared-linux-$ARCH"
+      fi
+      chmod +x "$CF"
+    fi
+  fi
+
+  echo "🏗️  建置前端…"
+  (cd "$ROOT/frontend" && npm run build)
+  (cd "$ROOT/backend" && python -m uvicorn app.main:app --host 127.0.0.1 --port 8000) &
+  PIDS+=($!)
+  LOG="$ROOT/backend/data/tunnel.log"
+  "$CF" tunnel --no-autoupdate --url http://127.0.0.1:8000 > "$LOG" 2>&1 &
+  PIDS+=($!)
+  echo "🌐 建立公開網址中…"
+  URL=""
+  for _ in $(seq 1 60); do
+    URL="$(grep -Eo 'https://[a-z0-9-]+\.trycloudflare\.com' "$LOG" | grep -v '//api\.' | head -1 || true)"
+    [ -n "$URL" ] && break
+    sleep 1
+  done
+  [ -z "$URL" ] && { echo "❌ 無法建立公開網址，詳見 $LOG"; exit 1; }
+  echo
+  echo "✅ 公開網址：$URL"
+  echo "   本機：http://127.0.0.1:8000    密碼：你剛剛設定的那組"
+  echo "   電腦要保持開機、這個視窗不要關。每次啟動網址都會不同。按 Ctrl+C 結束。"
+  open_url "$URL" &
+  wait
+elif [ "$MODE" = "prod" ]; then
   echo "🏗️  建置前端…"
   (cd "$ROOT/frontend" && npm run build)
   echo "🚀 啟動：http://127.0.0.1:8000"

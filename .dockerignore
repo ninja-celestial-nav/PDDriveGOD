@@ -7,3 +7,4 @@ backend/models/*.pt
 backend/models/fonts
 **/__pycache__
 .git
+backend/models/bin
