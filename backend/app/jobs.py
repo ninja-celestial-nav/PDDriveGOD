@@ -99,7 +99,7 @@ async def event_stream(job_id: str):
                 return
         else:
             idle += 0.25
-            if idle >= 15:  # keep-alive
+            if idle >= 1.5:  # keep-alive（前端用來判斷 SSE 是否被代理緩衝）
                 idle = 0.0
-                yield ": ping\n\n"
+                yield "event: ping\ndata: {}\n\n"
         await asyncio.sleep(0.25)

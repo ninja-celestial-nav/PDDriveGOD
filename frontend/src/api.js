@@ -91,26 +91,38 @@ export function waitJob(id, onUpdate) {
       else if (j.status === 'error') { done = true; reject(new Error(j.error || '分析失敗')) }
       else if (j.status === 'cancelled') { done = true; reject(new Error('已取消')) }
     }
+    let polling = false
     const poll = async () => {
+      if (polling) return
+      polling = true
       while (!done) {
         try {
           const j = await getJob(id)
           onUpdate?.(j)
           finish(j)
         } catch (e) { done = true; reject(e); return }
-        await new Promise((r) => setTimeout(r, 700))
+        await new Promise((r) => setTimeout(r, 1000))
       }
     }
     if (typeof EventSource === 'undefined') { poll(); return }
     const es = new EventSource(url(`/api/jobs/${id}/events`))
+    // 有些代理（例如 Cloudflare Tunnel）會緩衝 SSE：後端每 1.5 秒送 ping，5 秒沒收到任何事件就改用輪詢
+    let lastEvent = Date.now()
+    const watchdog = setInterval(() => {
+      if (done) { clearInterval(watchdog); es.close(); return }
+      if (Date.now() - lastEvent > 5000) { clearInterval(watchdog); es.close(); poll() }
+    }, 1000)
+    es.addEventListener('ping', () => { lastEvent = Date.now() })
     es.onmessage = (ev) => {
+      lastEvent = Date.now()
       const j = JSON.parse(ev.data)
       onUpdate?.(j)
       finish(j)
-      if (done) es.close()
+      if (done) { es.close(); clearInterval(watchdog) }
     }
     es.onerror = () => {
       es.close()
+      clearInterval(watchdog)
       if (!done) poll()
     }
   })
