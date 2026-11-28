@@ -1,6 +1,6 @@
 {
   "_comment": "評分門檻。可用 scripts/calibrate.py 依真實影片重新計算後覆寫。角度單位為度，長度單位為軀幹長。",
-  "version": "1.1-default",
+  "version": "1.2-default",
   "weights": {
     "lower_body": 0.2,
     "kinetic_chain": 0.2,
@@ -9,24 +9,52 @@
     "elbow_follow": 0.15
   },
   "lower_body": {
-    "load_ideal": [120, 145],
+    "load_ideal": [
+      120,
+      145
+    ],
     "load_too_straight": 160,
-    "extension_ideal": [5, 35]
+    "extension_ideal": [
+      5,
+      35
+    ]
   },
   "kinetic_chain": {
-    "lag_ideal_ms": [15, 150],
+    "lag_ideal_ms": [
+      15,
+      150
+    ],
     "min_hip_rotation_deg": 25,
-    "separation_ideal_deg": [10, 45]
+    "separation_ideal_deg": [
+      10,
+      45
+    ]
   },
   "contact_point": {
-    "ahead_ideal": [0.3, 1.1],
+    "_comment": "ahead_ideal 以推估拍面中心為準；拍面＝手腕沿前臂（肘→腕）方向延伸 paddle_reach_forearm 倍前臂長。前臂投影短於 min_forearm 個軀幹長或關鍵點為補值時，退回手腕並改用 wrist_ahead_ideal。",
+    "ahead_ideal": [
+      0.6,
+      1.6
+    ],
+    "wrist_ahead_ideal": [
+      0.3,
+      1.1
+    ],
+    "paddle_reach_forearm": 1.0,
+    "min_forearm": 0.25,
     "behind_front_foot_tolerance": 0.3
   },
   "low_to_high": {
-    "angle_ideal": [15, 35]
+    "angle_ideal": [
+      15,
+      35
+    ]
   },
   "elbow_follow": {
-    "elbow_ideal": [110, 160],
+    "elbow_ideal": [
+      110,
+      160
+    ],
     "follow_margin_ideal": 0.1
   },
   "consistency": {

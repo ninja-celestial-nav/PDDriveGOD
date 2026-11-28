@@ -112,3 +112,32 @@ def test_ball_contact_detection():
     wrist[:, 0], wrist[:, 1] = 720, 460
     t = shots._ball_contact(shots._drop_outliers(track), wrist, {}, L, 30.0, 19)
     assert t == 20
+
+
+def test_paddle_estimate_extends_forearm():
+    s = biomech.side_indices("right")
+    th = {"paddle_reach_forearm": 1.0, "min_forearm": 0.25}
+    k = np.full((17, 2), np.nan)
+    k[s["el"]] = [100.0, 200.0]
+    k[s["wr"]] = [140.0, 200.0]
+    p, why = biomech.estimate_paddle(k, s, 100.0, None, th)
+    assert why == "" and np.allclose(p, [180.0, 200.0])
+    # 前臂朝鏡頭（投影太短）→ 退回手腕
+    k[s["wr"]] = [110.0, 200.0]
+    p, why = biomech.estimate_paddle(k, s, 100.0, None, th)
+    assert p is None and "前臂" in why
+    # 關鍵點為補值 → 退回手腕
+    k[s["wr"]] = [140.0, 200.0]
+    valid = np.ones(17, bool)
+    valid[s["wr"]] = False
+    assert biomech.estimate_paddle(k, s, 100.0, valid, th)[0] is None
+
+
+def test_contact_point_uses_paddle_and_keeps_wrist_reference():
+    kps, valid = clean_keypoints(forehand(contact=30), 30.0)
+    r = biomech.analyze(kps, 30.0, "right", "side", 30, valid=valid, with_series=False)
+    m = next(x for x in r["metrics"] if x["key"] == "contact_point")
+    v = m["values"]
+    assert v["basis"] == "paddle" and v["paddle_point"] is not None
+    assert v["ahead_of_torso"] > v["wrist_ahead_of_torso"]
+    assert "推估拍面" in m["measured"]

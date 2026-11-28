@@ -189,6 +189,14 @@ def draw_trail(img: np.ndarray, kps: np.ndarray, i: int, wr: int, trail_len: int
     return cv2.addWeighted(trail, 0.9, img, 0.1, 0)
 
 
+def _paddle_point(shot: dict) -> Optional[tuple[int, int]]:
+    """擊球點指標推估的拍面中心（若有）。"""
+    for m in shot.get("metrics", []):
+        if m.get("key") == "contact_point":
+            return _pt((m.get("values") or {}).get("paddle_point"))
+    return None
+
+
 def render_annotated(src: Path, dst: Path, kps: np.ndarray, shots: list[dict], side: dict, fps: float,
                      progress: Optional[Callable[[float], None]] = None) -> None:
     """shots: [{contact_frame, window: {start, end}, total_score}]"""
@@ -228,8 +236,15 @@ def render_annotated(src: Path, dst: Path, kps: np.ndarray, shots: list[dict], s
                 c = s["contact_frame"]
                 nxt = next((x["window"]["start"] for x in shots if x["contact_frame"] > c), n_kp)
                 cp = _pt(kps[c, wr]) if c < n_kp else None
+                pp = _paddle_point(s)
                 if cp and c <= i < nxt:
-                    cv2.circle(frame, cp, int(10 * unit), HILITE, max(2, lw - 1), cv2.LINE_AA)
+                    if pp:  # 推估拍面中心：手腕 → 拍面連線，拍面畫圓圈
+                        cv2.line(frame, cp, pp, HILITE, max(1, lw - 2), cv2.LINE_AA)
+                        cv2.circle(frame, cp, int(5 * unit), HILITE, -1, cv2.LINE_AA)
+                        cv2.circle(frame, pp, int(10 * unit), HILITE, max(2, lw - 1), cv2.LINE_AA)
+                        cp = pp
+                    else:
+                        cv2.circle(frame, cp, int(10 * unit), HILITE, max(2, lw - 1), cv2.LINE_AA)
                     text.add("擊球點", "CONTACT", (cp[0] + int(12 * unit), cp[1] - int(30 * unit)), 18 * unit,
                              HILITE, box=False)
 
