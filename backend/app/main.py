@@ -9,13 +9,13 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal, Optional
 
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import biomech, cleanup, compare, config, history, jobs, shots, thresholds
+from . import auth, biomech, cleanup, compare, config, history, jobs, shots, thresholds
 from .models import MODELS
 from .pose import Ctx, PoseTrack, clean_keypoints, full_track, probe_video, refine_segments
 from .video import normalize_video, render_annotated
@@ -27,6 +27,7 @@ async def lifespan(_app):
 
 
 app = FastAPI(title="匹克球正手抽球 AI 分析", version="2.0.0", lifespan=lifespan)
+app.middleware("http")(auth.middleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=config.CORS_ORIGINS,
@@ -95,6 +96,26 @@ def fine_pose(d: Path, coarse: PoseTrack, contacts: list[int], ctx: Ctx) -> Pose
 def health():
     return {"ok": True, "model": MODELS.info(), "fake_pose": config.FAKE_POSE,
             "thresholds_version": thresholds.load().get("version")}
+
+
+class LoginReq(BaseModel):
+    password: str = Field(max_length=200)
+
+
+@app.get("/api/auth/status")
+def auth_status(request: Request):
+    return {"required": auth.enabled(), "ok": (not auth.enabled()) or auth.check_token(auth.request_token(request))}
+
+
+@app.post("/api/auth/login")
+async def auth_login(req: LoginReq):
+    token = await auth.login(req.password)
+    if token is None:
+        raise HTTPException(401, "密碼錯誤")
+    resp = JSONResponse({"ok": True, "token": token})
+    if token:
+        resp.set_cookie("pbd_token", token, httponly=True, samesite="lax", max_age=30 * 86400)
+    return resp
 
 
 @app.get("/api/model/status")

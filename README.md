@@ -2,7 +2,7 @@
 
 在本機執行的 Web App：上傳匹克球**正手抽球（Forehand Drive）**影片，Ultralytics **YOLO11 Pose** 追蹤球員骨架，自動找出影片中**每一次擊球**，用**球的飛行軌跡**精準定位擊球瞬間，計算 **5 大生物力學指標**，輸出總分、雷達圖、時間序列圖、繁體中文教練建議、**中文標註的 H.264 影片**，並保存**歷史紀錄與進步曲線**、可與**示範動作疊圖對照**、匯出 **PDF 報告**。
 
-> 影片全程在你的電腦上分析，不會上傳到雲端（只有首次使用時會從 GitHub 下載模型權重）。
+> 本機執行時，影片全程在你的電腦上分析，不會上傳到雲端（只有首次使用時會從 GitHub 下載模型權重）。
 
 ---
 
@@ -28,6 +28,22 @@
 docker compose up --build          # http://127.0.0.1:8000
 ```
 映像為 CPU 版 PyTorch，並內建 Noto CJK 字型（標註影片中文字）。上傳資料與模型分別掛載在 `backend/data/`、`backend/models/`。
+
+### 部署到 Hugging Face Spaces（公開網址＋密碼）
+
+網站需要 PyTorch 與長時間背景任務，無法放在 Vercel 這類 serverless 平台；Hugging Face 的 Docker Space 可以直接跑這個容器，前後端同一個網址。
+
+1. 到 [huggingface.co/settings/tokens](https://huggingface.co/settings/tokens) 建立 **Write** 權限的 token。
+2. GitHub repo → **Settings → Secrets and variables → Actions**：
+   - Secret `HF_TOKEN`：上一步的 token
+   - Secret `PBD_ACCESS_PASSWORD`：網站存取密碼（不設就是公開，任何人都能用）
+   - Variable `HF_SPACE`（選填）：例如 `你的帳號/pbdrive-ai`；預設 `<token 擁有者>/pbdrive-ai`
+3. 推到 `main`（或在 Actions 頁手動執行 **Deploy to Hugging Face Spaces**），會自動建立／更新 Space。首次建置約 10–15 分鐘。
+4. 網址：`https://<帳號>-pbdrive-ai.hf.space`，輸入密碼後即可使用。
+
+注意：免費方案是 2 vCPU，10 秒影片精準模式約需 2–4 分鐘（可改用快速模式）；容器重啟後上傳的影片與歷史紀錄會清空；48 小時無人使用會休眠，下次開啟需等約 1 分鐘喚醒。
+
+本機或其他主機也可以用 `PBD_ACCESS_PASSWORD=密碼` 開啟同樣的密碼保護。
 
 ### 手動啟動
 ```bash
@@ -120,7 +136,7 @@ me_0301.mov,right,oblique,bad,61,68;171;279
 ## 測試
 
 ```bash
-cd backend && pytest                       # 18 項：評分、多拍切段、球軌跡定位、高幀率、API、SSE、取消、歷史、對照、清理
+cd backend && pytest                       # 19 項：評分、多拍切段、球軌跡定位、高幀率、API、SSE、取消、歷史、對照、清理
 cd frontend && npm run build && npx playwright install chromium && npm run test:e2e   # 瀏覽器 E2E
 python backend/scripts/smoke_test.py 影片.mp4   # 用真實影片跑完整流程（需先啟動後端）
 ```
@@ -134,6 +150,7 @@ python backend/scripts/smoke_test.py 影片.mp4   # 用真實影片跑完整流�
 PBDriveGOD/
 ├── start.sh / start.bat / Dockerfile / docker-compose.yml
 ├── .github/workflows/ci.yml          pytest + build + Playwright E2E
+├── .github/workflows/deploy-hf.yml   推到 main 時同步到 Hugging Face Space（deploy/hf_space.py）
 ├── backend/
 │   ├── app/
 │   │   ├── main.py                   API 路由
@@ -167,7 +184,7 @@ PBDriveGOD/
 | GET / POST | `/api/storage` ／ `/api/storage/cleanup` | 暫存用量／清理 |
 
 ### 環境變數
-`PBD_DEVICE`（cpu / 0 / mps）、`PBD_MODEL`、`PBD_MODEL_FAST`、`PBD_DET_MODEL`、`PBD_MAX_EDGE`（1280）、`PBD_MAX_FPS`（240）、`PBD_SEGMENT_PAD`（0.9 秒）、`PBD_TWO_STAGE_MIN_S`（4 秒）、`PBD_RETENTION_DAYS`（7）、`PBD_FONT`（自訂中文字型路徑）、`PBD_THRESHOLDS`。
+`PBD_DEVICE`（cpu / 0 / mps）、`PBD_MODEL`、`PBD_MODEL_FAST`、`PBD_DET_MODEL`、`PBD_MAX_EDGE`（1280）、`PBD_MAX_FPS`（240）、`PBD_SEGMENT_PAD`（0.9 秒）、`PBD_TWO_STAGE_MIN_S`（4 秒）、`PBD_RETENTION_DAYS`（7）、`PBD_FONT`（自訂中文字型路徑）、`PBD_THRESHOLDS`、`PBD_ACCESS_PASSWORD`（設定後需輸入密碼才能使用）。
 
 ---
 

@@ -56,3 +56,6 @@ CORS_ORIGINS = [
 
 for d in (UPLOAD_DIR, HISTORY_DIR, COMPARE_DIR, MODELS_DIR):
     d.mkdir(parents=True, exist_ok=True)
+
+# 存取密碼（部署到公開網址時使用）；未設定則不需登入（本機預設）
+ACCESS_PASSWORD = os.environ.get("PBD_ACCESS_PASSWORD", "")
